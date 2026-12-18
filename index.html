@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eye check prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,400;100,600;115,700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101214);--ink:light-dark(#101214,#f4f4f2);--mid:light-dark(#55595e,#b3b7bb);--line:light-dark(#c9ccd0,#44494f);--red:light-dark(#c8141e,#ff7a7a);--grn:light-dark(#0b7a3b,#5fd08c);--soft:light-dark(#f2f2f0,#1b1e21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Archivo,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:115%;font-weight:700;line-height:1.08;margin:0}h2{font-size:32px}h3{font-size:21px}p{margin:8px 0;max-width:64ch}
+.in{max-width:1080px;margin:auto;padding:0 max(16px,4vw)}section{padding-block:40px}.soft{background:var(--soft)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:32px}
+button,.file{font-family:inherit;font-size:17px;font-weight:600;line-height:1.25;min-height:50px;padding:12px 22px;border:2px solid var(--ink);border-radius:999px;background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center;position:relative}
+button.alt{background:none;color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible,.file:focus-within{outline:3px solid var(--red);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.note{color:var(--mid);font-size:15px}[hidden]{display:none!important}a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:#0d0f12;color:#fff}header .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px 40px;align-items:center;padding-block:24px 34px}
+header h1{font-size:clamp(34px,7vw,52px)}header .note{color:#c3c7cb}header button,header .file{background:#fff;color:#0d0f12;border-color:#fff}header button.alt{background:none;color:#fff}
+#stage{position:relative;width:min(100%,360px);aspect-ratio:1;margin:auto}#stage svg{position:absolute;inset:0;width:100%;height:100%}
+#view{position:absolute;inset:9%;width:82%;height:82%;border-radius:50%;background:#1c2024}
+.duo{display:flex;height:10px}.duo i{flex:1;background:#c8141e}.duo i+i{background:#0b7a3b}
+</style>
+<header><div class="in">
+<div id="stage"><canvas id="view" width="600" height="600" role="img" aria-label="Face scan view"></canvas><svg id="ring" viewBox="0 0 200 200" aria-hidden="true"></svg></div>
+<div><h1 id="hT">Scan your eyes</h1><p id="hP" aria-live="polite">Hold the phone in front of your face, facing a window or lamp. Take glasses off. The scan takes about 20 seconds and guides you.</p>
+<div class="row"><button id="go">Start live scan</button><button class="alt" id="skip" hidden>Skip the close look</button><button class="alt" id="stop" hidden>Turn camera off</button></div><video id="cam" muted playsinline autoplay style="position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+<p class="note">Camera pictures stay on this device and are not saved. This is a screening prototype, not a medical device or a glasses prescription.</p></div></div></header><div class="duo"><i></i><i></i></div>
+
+<section id="scan"><div class="in"><h2>What the scan saw</h2><p id="scanNote">No scan yet. Press Start live scan at the top.</p>
+<style>#found{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:22px 28px;margin-top:20px}#found div{border-top:4px solid var(--line);padding-top:10px}#found div.flag{border-color:var(--red)}#found div.ok{border-color:var(--grn)}#found b{display:block;font-size:24px;line-height:1.15}#found span{font-size:15px;color:var(--mid)}#strip{width:100%;max-width:560px;border-radius:10px;display:block}</style>
+<div id="found"></div>
+<div id="aiBox" hidden style="margin-top:26px"><h3>Your close-up</h3><canvas id="strip" style="margin:12px 0"></canvas><p class="note">Compare both eyes: redness, swelling, a drooping lid, a cloudy pupil or eyes that point different ways are worth showing to a doctor.</p></div></div></section>
+
+<section class="soft" id="lens"><div class="in"><h2>Minus or plus test</h2>
+<style>#test{margin-top:20px;max-width:620px;scroll-margin-top:12px}.meter{display:flex;gap:18px;align-items:center;margin:12px 0}.meter>div{flex:1}.meter p{margin:2px 0}#mini{width:104px;height:104px;border-radius:50%;flex:none;background:#1c2024}#how{font-weight:600;min-height:3em}#track{position:relative;height:30px;border-radius:15px;background:var(--line);margin-top:6px}#zone{position:absolute;top:0;bottom:0;background:#0b7a3b;border-radius:6px}#dot{position:absolute;top:-5px;width:8px;height:40px;margin-left:-4px;border-radius:4px;background:var(--ink);border:1px solid var(--bg);transition:left .1s linear}.ends{display:flex;justify-content:space-between;font-size:14px;color:var(--mid)}[data-z=ok] #now,[data-z=ok] #how{color:var(--grn)}[data-z=bad] #now,[data-z=bad] #how{color:var(--red)}#wait{color:#55595e;padding:0 16px;text-align:center}#E{display:block;margin:0 auto}#plate{background:#fff;border-radius:14px;min-height:110px;display:grid;place-items:center;margin:14px 0}.pad{display:grid;grid-template-columns:1fr 1fr;gap:10px}#card{height:150px;background:var(--red);border-radius:8px;margin:16px 0;max-width:100%}input[type=range]{width:100%;height:44px;accent-color:var(--red)}.big{font-size:clamp(40px,11vw,64px);font-weight:700;font-stretch:115%;line-height:1}</style>
+<p>Short-sighted eyes see clearly up close, then blur past a certain distance. The test finds that distance for each eye. You need a bank card and a sheet of A4 paper. The camera then measures your distance live.</p>
+<div id="test" aria-live="polite"></div></div></section>
+
+<section><div class="in cols"><div><h2>Line dial</h2><p>Cover one eye, then the other. Do some lines look darker or sharper than the rest?</p><div class="row" id="dial"><button class="alt" data-a="no">All look the same</button><button class="alt" data-a="yes">Some look darker</button></div><p class="note">Uneven lines can be a sign of astigmatism, an eye shaped more like a rugby ball than a football. Its strength and angle need an optician.</p></div>
+<svg id="fan" viewBox="-110 -110 220 220" role="img" aria-label="Twelve sets of lines spreading from the centre like a clock" style="width:min(100%,300px);margin:auto;background:#fff;border-radius:50%"></svg></div></section>
+
+<section class="soft"><div class="in"><h2>Symptoms a camera cannot see</h2><p>Tap everything that is true for you now.</p>
+<style>#sym{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-top:16px}#sym button{justify-content:flex-start;text-align:left;border-radius:12px;font-weight:400;border-color:var(--line)}#sym button[aria-pressed=true]{border-color:var(--ink);font-weight:600}#urgent{background:#c8141e;color:#fff;padding:18px 20px;border-radius:12px;margin-top:18px}</style>
+<div id="sym"></div><div id="urgent" role="alert" hidden><h3>Get medical help now</h3><p>One of your answers can be an emergency. Call your local emergency number or go to the nearest emergency department. In Indonesia, call 119.</p></div></div></section>
+
+<section id="result"><div class="in"><h2>Your summary</h2>
+<style>table{border-collapse:collapse;width:100%;max-width:720px;margin:18px 0}th,td{text-align:left;padding:12px 10px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}td b{font-size:20px}@media(max-width:600px){table{font-size:15px}}#adv{padding-left:20px;max-width:64ch}#adv li{margin:6px 0}</style>
+<table><thead><tr><th>Eye</th><th>Lens strength</th><th>Astigmatism</th></tr></thead><tbody id="rx"></tbody></table><ul id="adv"></ul>
+<div class="row"><button id="copy">Copy for my optician</button></div><p class="note">Do not order glasses from these numbers. An optician must measure and confirm them.</p></div></section>
+
+<section class="soft"><div class="in cols"><div><h2>Read a glasses prescription</h2>
+<style>dl{margin:14px 0}dt{font-weight:600;margin-top:12px}dd{margin:0;color:var(--mid)}.bar{margin:16px 0}.bar i{display:block;height:16px;background:var(--red);border-radius:4px;margin-top:4px}.bar.g i{background:var(--grn)}#src{padding-left:20px;font-size:15px}#src li{margin:6px 0}</style>
+<dl><dt>OD and OS</dt><dd>Latin short forms: oculus dexter is the right eye, oculus sinister is the left.</dd><dt>SPH, sphere</dt><dd>Main lens strength. Minus helps you see far. Plus helps mostly with near.</dd><dt>CYL, cylinder</dt><dd>Extra strength for astigmatism. Blank means none was found.</dd><dt>AXIS</dt><dd>The angle of that extra strength, from 1 to 180 degrees.</dd><dt>ADD, addition</dt><dd>Extra plus for reading, common from about age 40.</dd><dt>PD, pupillary distance</dt><dd>Space between your pupils in millimetres, so lenses line up.</dd></dl></div>
+<div><h2>How close is this to a clinic machine?</h2><p>Typical gap from an optician's result, in dioptres (D), the unit of lens strength. Shorter is better.</p>
+<div class="bar g">One step on a glasses prescription: 0.25 D<i style="width:38%"></i></div><div class="bar">Similar phone letter test, average gap: 0.65 D<i style="width:100%"></i></div>
+<p>A clinic machine shines light into the eye and reads what returns. A phone camera has no such sensor, so a face video alone cannot give a lens number. This app's own accuracy has not been tested.</p>
+<h3 style="margin-top:22px">Sources</h3><ul id="src"><li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8899852">Phone letter test compared with clinic results, 2022</a></li><li><a href="https://www.aao.org/salud-ocular/consejos/how-to-read-eyeglasses-prescription">American Academy of Ophthalmology: reading a prescription</a></li><li><a href="https://mayoclinic.org/symptoms/eye-twitching/basics/causes/sym-20050838">Mayo Clinic: eye twitching</a></li><li><a href="https://jamanetwork.com/journals/jama/fullarticle/2648633">JAMA: eye emergencies</a></li><li><a href="https://www.health.harvard.edu/diseases-and-conditions/warning-signs-of-a-serious-eye-problem">Harvard Health: warning signs</a></li></ul></div></div></section>
+
+<!-- Face tracker: MediaPipe Face Mesh, Apache License 2.0. Needs internet. -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+<script>{
+const $=i=>document.getElementById(i),NAME={R:'Right',L:'Left'};
+let S={mm:0,eyes:{R:null,L:null},astig:null,sym:[],scan:null,ai:null};
+const med=a=>{if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y);return b[b.length>>1]},pct=(a,p)=>{const b=[...a].sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor(b.length*p))]||0};
+
+/* ---------- ring and idle face ---------- */
+function ring(p){let o='';for(let i=0;i<72;i++){const a=i/72*Math.PI*2-Math.PI/2,on=i/72<p;o+=`<path d="M${(100+86*Math.cos(a)).toFixed(1)} ${(100+86*Math.sin(a)).toFixed(1)}L${(100+(on?98:93)*Math.cos(a)).toFixed(1)} ${(100+(on?98:93)*Math.sin(a)).toFixed(1)}" stroke="${on?'#43d17f':'#6a7077'}" stroke-width="2.6" stroke-linecap="round"/>`}$('ring').innerHTML=o}
+const vc=$('view').getContext('2d');
+function idle(){const c=vc;c.fillStyle='#1c2024';c.fillRect(0,0,600,600);c.strokeStyle='#f4f4f2';c.lineWidth=5;c.lineCap='round';
+  c.beginPath();c.ellipse(300,305,165,215,0,0,7);c.stroke();
+  for(const x of[228,372]){c.beginPath();c.moveTo(x-48,275);c.quadraticCurveTo(x,232,x+48,275);c.quadraticCurveTo(x,312,x-48,275);c.stroke();c.fillStyle='#43d17f';c.beginPath();c.arc(x,273,19,0,7);c.fill();c.fillStyle='#1c2024';c.beginPath();c.arc(x,273,8,0,7);c.fill();c.beginPath();c.moveTo(x-46,222);c.quadraticCurveTo(x,200,x+46,222);c.stroke()}
+  c.beginPath();c.moveTo(300,290);c.lineTo(288,352);c.lineTo(308,356);c.stroke();c.beginPath();c.moveTo(250,415);c.quadraticCurveTo(300,440,350,415);c.stroke()}
+idle();ring(0);
+
+/* ---------- face scan ---------- */
+const EYE={R:{o:33,i:133,t:[159,158,160],b:[145,153,144],c:468,e:[469,471]},L:{o:263,i:362,t:[386,385,387],b:[374,380,373],c:473,e:[474,476]}};
+let fm=null,lastLm=null,run=0;
+async function mesh(){if(fm)return fm;if(typeof FaceMesh==='undefined')throw Error('tracker');
+  const m=new FaceMesh({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/'+f});m.setOptions({maxNumFaces:1,refineLandmarks:true,minDetectionConfidence:.5,minTrackingConfidence:.5});m.onResults(r=>{lastLm=r.multiFaceLandmarks&&r.multiFaceLandmarks[0]||null});
+  await m.initialize();return fm=m}
+function measure(p,w,h,ctx,color){const q=i=>[p[i].x*w,p[i].y*h],d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),r={};
+  const nose=q(1),fa=q(234),fb=q(454);r.yaw=(d(nose,fa)-d(nose,fb))/(d(fa,fb)||1);
+  for(const k of'RL'){const e=EYE[k],ir=d(q(e.e[0]),q(e.e[1])),op=med(e.t.map((t,i)=>d(q(t),q(e.b[i])))),o=q(e.o),i=q(e.i),c=q(e.c),W=d(o,i)||1;
+    const pos=((c[0]-o[0])*(i[0]-o[0])+(c[1]-o[1])*(i[1]-o[1]))/(W*W);let red=null;
+    if(color&&op/ir>.5){let a=[];for(const z of[o,i]){const x=c[0]+(z[0]-c[0])*.68,y=c[1]+(z[1]-c[1])*.68,n=Math.max(2,Math.round(ir*.12));const g=ctx.getImageData(Math.max(0,x-n/2|0),Math.max(0,y-n/2|0),n,n).data;for(let j=0;j<g.length;j+=4)a.push(g[j]/((g[j+1]+g[j+2])/2+1))}red=med(a)}
+    r[k]={ir,op:op/(ir||1)*11.7,pos,red}}return r}
+function analyse(a,dur,seen){
+  const f={n:a.length,dur,found:a.length/Math.max(1,seen),fps:a.length/Math.max(.1,dur),iris:med(a.map(x=>(x.R.ir+x.L.ir)/2))};
+  const b={R:med(a.map(x=>x.R.op).filter((v,i,z)=>v>pct(z,.35))),L:med(a.map(x=>x.L.op).filter((v,i,z)=>v>pct(z,.35)))};
+  const rel=a.map(x=>({t:x.t,R:x.R.op/b.R,L:x.L.op/b.L}));
+  let blinks=0,inB=false;const bt=[];rel.forEach(x=>{const c=(x.R+x.L)/2<.6;if(c){bt.push(x.t);if(!inB)blinks++}inB=c});f.blinks=blinks;f.rate=blinks/dur*60;
+  const open=rel.filter(x=>!bt.some(t=>Math.abs(t-x.t)<.25));
+  const res=open.map(x=>{const near=open.filter(y=>Math.abs(y.t-x.t)<.6);return{t:x.t,R:x.R-med(near.map(y=>y.R)),L:x.L-med(near.map(y=>y.L))}});
+  const dif=res.map(x=>x.R-x.L),mad=med(dif.map(Math.abs)),th=Math.max(.14,mad*5);let ev={R:0,L:0},on=false,lastE=-9;res.forEach((x,i)=>{const h=Math.abs(dif[i])>th;if(h){if(!on&&x.t-lastE>.35)ev[Math.abs(x.R)>Math.abs(x.L)?'R':'L']++;lastE=x.t}on=h});f.tw=ev;
+  const st=a.filter((x,i)=>Math.abs(x.yaw)<.12&&rel[i].R>.8&&rel[i].L>.8);f.straight=st.length;
+  f.gap=med(st.map(x=>x.R.op-x.L.op));f.align=med(st.map(x=>x.R.pos-x.L.pos));
+  const rr=st.filter(x=>x.R.red&&x.L.red);f.red=rr.length>3?med(rr.map(x=>x.R.red-x.L.red)):null;
+  f.good=f.n>=60&&f.fps>=10&&f.iris>=14&&f.found>.7&&dur>=8;return f}
+function showScan(){const f=S.scan,B=$('found');if(!f){B.innerHTML='';return}
+  $('scanNote').textContent=(f.good?'Clear scan. ':'Weak scan, so treat this as a rough look. Try again closer to a window with your face filling the circle. ')+`Read ${f.n} frames over ${Math.round(f.dur)} seconds.`;
+  const c=[],add=(cls,b,s)=>c.push([cls,b,s]);
+  add('ok',`${f.blinks} blinks`,`About ${Math.round(f.rate)} a minute. People often blink less while looking at a screen.`);
+  if(f.fps<10)add('','Lid movement not judged','This device read the camera too slowly to see quick movements.');else{const k=f.tw.R>=f.tw.L?'R':'L',n=f.tw[k];n>=3?add('flag',`${n} quick ${NAME[k].toLowerCase()} lid movements`,'One lid moved without the other. This may be twitching, squinting or a tracking error.'):add('ok','No clear twitching','Small twitches are often too fine for a phone to see, so trust what you feel.')}
+  if(f.straight<10)for(const x of['Lid height','Eye direction'])add('',x+' not judged','Your head was turned for most of the scan.');else{
+    const g=Math.abs(f.gap);g>=1.5?add('flag',`${f.gap>0?'Left':'Right'} eye opens less`,`About ${g.toFixed(1)} mm difference. Many faces are uneven. A new droop needs a doctor.`):add('ok','Lids look level',`About ${g.toFixed(1)} mm difference.`);
+    Math.abs(f.align)>=.1?add('flag','Eyes may not line up','They seemed to point in slightly different directions. An optician can check this properly.'):add('ok','Eyes point the same way','Small misalignments can still be missed.')}
+  if(f.red!=null)Math.abs(f.red)>=.16?add('flag',`${f.red>0?'Right':'Left'} eye looks redder`,'Side lighting can cause this too. Check in a mirror.'):add('ok','Similar redness in both eyes','This only compares one eye with the other.');
+  B.innerHTML=c.map(x=>`<div class="${x[0]}"><b>${x[1]}</b><span>${x[2]}</span></div>`).join('')}
+/* ---------- live camera ---------- */
+const v=$('cam'),work=document.createElement('canvas'),wx=work.getContext('2d',{willReadFrequently:true});
+const say=(a,b)=>{if($('hT').textContent!==a)$('hT').textContent=a;if($('hP').textContent!==b)$('hP').textContent=b};
+let stream=null,onFrame=null,lastV=-1,box=null,gen=0;
+const CAMERR={NotAllowedError:'Camera permission was refused. Allow the camera for this page in your browser settings, then try again.',NotFoundError:'No camera was found on this device.',NotReadableError:'Another app is using the camera. Close it, then try again.',insecure:'This browser only allows the camera on an https page. Open it from a https link or localhost.'};
+async function camera(){if(stream&&stream.active)return true;
+  say('Starting','Loading the eye tracker and camera.');$('go').disabled=true;
+  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:'insecure'};
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:1280},height:{ideal:960},frameRate:{ideal:30}}});
+    v.srcObject=stream;await v.play();await mesh();$('stop').hidden=false;$('go').disabled=false;loop(++gen);return true
+  }catch(e){off();say('The scan could not start',CAMERR[e&&e.name]||'The eye tracker did not load. Update your browser and reload. Details: '+String(e&&(e.message||e.name)||e).slice(0,120));return false}}
+function off(){gen++;onFrame=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;$('stop').hidden=true;$('go').disabled=false;ring(0);idle()}
+async function loop(id){if(id!==gen)return;
+  if(v.readyState>=2&&v.currentTime!==lastV){lastV=v.currentTime;const k=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*k),h=Math.round(v.videoHeight*k);
+    if(work.width!==w||work.height!==h){work.width=w;work.height=h}wx.drawImage(v,0,0,w,h);lastLm=null;try{await fm.send({image:work})}catch(e){}if(id!==gen)return;
+    const p=lastLm,f={p,w,h,t:performance.now()/1000};if(p)f.m=measure(p,w,h,wx,true);paint(f);if(onFrame)onFrame(f)}
+  requestAnimationFrame(()=>loop(id))}
+function paint({p,w,h}){let tgt=[w/2,h/2,Math.min(w,h)];if(p){const s=Math.hypot((p[234].x-p[454].x)*w,(p[234].y-p[454].y)*h)*1.55;tgt=[(p[33].x+p[263].x)/2*w,(p[1].y*.5+p[168].y*.5)*h,Math.max(s,Math.min(w,h)*.55)]}
+  box=box?box.map((q,i)=>q*.8+tgt[i]*.2):tgt;
+  for(const c of[$('view'),$('mini')]){if(!c)continue;const x=c.getContext('2d'),W=c.width,[bx,by,bs]=box,z=W/bs;x.save();x.fillStyle='#1c2024';x.fillRect(0,0,W,W);x.translate(W,0);x.scale(-1,1);x.drawImage(work,bx-bs/2,by-bs/2,bs,bs,0,0,W,W);
+    if(p){const X=i=>(p[i].x*w-bx+bs/2)*z,Y=i=>(p[i].y*h-by+bs/2)*z;x.fillStyle=x.strokeStyle='#43d17f';x.lineWidth=W/200;for(const q of'RL'){const E=EYE[q];for(const i of[E.o,E.i,...E.t,...E.b]){x.beginPath();x.arc(X(i),Y(i),W/150,0,7);x.fill()}x.beginPath();x.arc(X(E.c),Y(E.c),Math.hypot(X(E.e[0])-X(E.e[1]),Y(E.e[0])-Y(E.e[1]))/2,0,7);x.stroke()}}x.restore()}}
+const light=()=>{const g=wx.getImageData(work.width*.3|0,work.height*.3|0,Math.max(1,work.width*.4|0),Math.max(1,work.height*.4|0)).data;let s=0,n=0;for(let i=0;i<g.length;i+=404){s+=g[i]+g[i+1]+g[i+2];n+=3}return s/n};
+
+/* ---------- guided scan ---------- */
+const LONG=15,HOLD=2;
+$('go').onclick=async()=>{if(!await camera())return;scrollTo({top:0,behavior:'smooth'});let phase='fit',ok=0,clock=0,prev=0,seen=0,a=[],best=null,closeT=0,phaseT=0;ring(0);
+  onFrame=f=>{const dt=prev?Math.min(.2,f.t-prev):0;prev=f.t;const p=f.p;let msg='';
+    if(!p)msg='I cannot see your face. Put it in the circle.';else if(light()<45)msg='Too dark. Face a window or lamp.';
+    const face=p?Math.hypot((p[234].x-p[454].x)*f.w,(p[234].y-p[454].y)*f.h)/Math.min(f.w,f.h):0;
+    if(phase!=='close'){if(!msg&&face<.34)msg='Bring the phone a little closer.';else if(!msg&&face>.98)msg='Move the phone back a little.';else if(!msg&&Math.abs(f.m.yaw)>.2)msg='Look straight at the camera.'}
+    if(phase==='fit'){ok=msg?0:ok+1;say('Line up your face',msg||'Good. Hold still.');if(ok>10){phase='scan';}return}
+    if(phase==='scan'){seen++;if(!msg){clock+=dt;f.m.t=clock;a.push(f.m)}ring(clock/LONG*.8);say('Scanning your eyes',msg||`Look at the camera and blink normally. ${Math.max(0,Math.ceil(LONG-clock))} seconds left.`);if(clock>=LONG){phase='close';phaseT=f.t;$('skip').hidden=false}return}
+    if(phase==='close'){const e=p?Math.hypot((p[33].x-p[263].x)*f.w,(p[33].y-p[263].y)*f.h)/f.w:0;
+      if(!msg&&e<.44)msg='Bring the phone closer to your eyes.';else if(!msg&&e>.78)msg='A little too close. Move back.';if(!msg){closeT+=dt;const s=Math.min(f.m.R.op,f.m.L.op);if(!best||s>best.s)best={s,c:strip(f),r:f.m}}
+      ring(.8+closeT/HOLD*.2);say('Now a close look',msg||'Hold it there.');if(closeT>=HOLD)finish()}};
+  const finish=()=>{onFrame=null;$('skip').hidden=true;S.scan=analyse(a,Math.max(.1,clock),seen);ring(1);say('Scan finished','Your results are below. Keep the camera on for the minus or plus test.');showScan();$('aiBox').hidden=!best;if(best){const c=$('strip');c.width=best.c.width;c.height=best.c.height;c.getContext('2d').drawImage(best.c,0,0)}summary();setTimeout(()=>$('scan').scrollIntoView({behavior:'smooth'}),900)};
+  $('skip').onclick=finish};
+function strip({p,w,h}){const k=v.videoWidth/w,cx=(p[33].x+p[263].x)/2*w,cy=(p[33].y+p[263].y)/2*h,e=Math.hypot((p[33].x-p[263].x)*w,(p[33].y-p[263].y)*h),c=document.createElement('canvas');c.width=Math.min(1200,Math.round(e*1.4*k));c.height=Math.round(c.width*.4);c.getContext('2d').drawImage(v,(cx-e*.7)*k,(cy-e*.28)*k,e*1.4*k,e*.56*k,0,0,c.width,c.height);return c}
+$('stop').onclick=()=>{off();$('skip').hidden=true;say('Camera is off','Press Start live scan to begin again.');home()};
+
+/* ---------- distance meter ---------- */
+let REF=null;const recent=[];
+function mets({p,w,h},k){const d=(a,b)=>Math.hypot((p[a].x-p[b].x)*w,(p[a].y-p[b].y)*h),E=EYE[k];return[d(...E.e),d(E.o,168),d(168,2),d(E.o,E.i)]}
+function distance(f,k){if(!f.p||!REF){recent.length=0;return null}const m=mets(f,k),q=m.map((x,i)=>REF[k][i]/x).sort((a,b)=>a-b);recent.push(REF.cm*f.h/REF.h*(q[1]+q[2])/2);if(recent.length>7)recent.shift();return med(recent)}
+const LO=15,HI=115,at=c=>Math.max(0,Math.min(100,(c-LO)/(HI-LO)*100));
+const meter=`<div class="meter"><canvas id="mini" width="220" height="220" aria-label="Live camera"></canvas><div><p class="big" id="now">-- cm</p><p id="how" aria-live="polite">Looking for your eyes</p></div></div><div id="track"><i id="zone"></i><b id="dot"></b></div><div class="ends"><span>${LO} cm</span><span>${HI} cm</span></div>`;
+/* ---------- lens test ---------- */
+const T=$('test');let px=0;try{px=+localStorage.getItem('eye-card')||0}catch(e){}
+const html=h=>{T.innerHTML=h},dist=d=>Math.round(100/d),sizeMm=cm=>cm*10*Math.tan(7.5/60*Math.PI/180);
+const maxD=()=>{let m=2;for(let d=2;d<=5;d+=.25)if(sizeMm(100/d)*S.mm*devicePixelRatio>=8)m=d;return m};
+function home(){onFrame=null;const done=k=>S.eyes[k]?`<p><b>${NAME[k]} eye:</b> ${S.eyes[k].text}</p>`:'';
+  if(!S.mm){const w=px||215;html(`<h3>Step 1: match your screen</h3><p>Put the <b>short side</b> of a bank card across the red block. Slide until the widths match.</p><div id="card" style="width:${w}px"></div><label for="cal">Width</label><input id="cal" type="range" min="120" max="420" step="1" value="${w}"><div class="row"><button id="calOk">Widths match</button></div>`);
+    $('cal').oninput=e=>$('card').style.width=e.target.value+'px';$('calOk').onclick=()=>{px=$('card').getBoundingClientRect().width;S.mm=px/53.98;try{localStorage.setItem('eye-card',px)}catch(e){}home()};return}
+  if(!REF){html(`<h3>Step 2: teach it your distance</h3><p>You do this once. Hold an A4 sheet lengthwise between your phone and your face: one end beside the camera, the other end beside your eye. That gap is 29.7 cm.</p><div class="row"><button data-c="29.7">I have A4 paper</button><button class="alt" data-c="30">I have a 30 cm ruler</button></div><p class="note" id="calMsg" role="status">After you tap, look at the camera and stay still for 3 seconds.</p>`);
+    T.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const cm=+b.dataset.c;if(!await camera()){$('calMsg').textContent=$('hP').textContent;return}const R=[],L=[];let t0=0,H=0;
+      onFrame=f=>{if(!t0)t0=f.t;const s=f.t-t0;if(!f.p||Math.abs(f.m.yaw)>.2){$('calMsg').textContent='Look straight at the camera so I can see both eyes.';t0=f.t;R.length=L.length=0;return}$('calMsg').textContent=s<1.2?'Hold still.':'Measuring.';if(s>=1.2){R.push(mets(f,'R'));L.push(mets(f,'L'));H=f.h}
+        if(s>=3.2&&R.length>=12){const c=a=>a[0].map((_,i)=>med(a.map(x=>x[i])));REF={cm,h:H,R:c(R),L:c(L)};recent.length=0;home()}}});return}
+  html(`${done('R')}${done('L')}<h3>${S.eyes.R||S.eyes.L?'Test again or do the other eye':'Step 3: pick an eye'}</h3>${meter}<p>Take off glasses and contact lenses. Cover the other eye with your palm without pressing. Do not squint.</p><div class="row"><button data-e="R">Test right eye</button><button data-e="L">Test left eye</button><button class="alt" id="recal">Set up again</button></div>`);
+  $('zone').hidden=true;if(stream)onFrame=f=>{const D=distance(f,'R');$('now').textContent=D?Math.round(D)+' cm':'-- cm';$('how').textContent=D?'Distance from phone to eye':'I cannot see your face';if(D)$('dot').style.left=at(D)+'%'};else $('how').textContent='The camera turns on when you start';
+  T.querySelectorAll('[data-e]').forEach(b=>b.onclick=async()=>{b.disabled=true;if(await camera())test(b.dataset.e);else $('how').textContent=$('hP').textContent});$('recal').onclick=()=>{S.mm=0;REF=null;home()}}
+function ask(k,d,label){return new Promise(res=>{const cm=dist(d),end=x=>{onFrame=null;res(x)};let n=0,hit=0,dir=-1,show=false,good=0,drawn=0,D=null;recent.length=0;
+  html(`<p><b>${NAME[k]} eye</b>, ${label}. Hold the phone at <b>${cm} cm</b>.</p>${meter}<div id="plate"><canvas id="E" role="img" aria-label="A small letter E" hidden></canvas><p id="wait">The letter appears at the right distance</p></div><p>Letter <span id="num">1</span> of 5. Which way do the three arms point?</p><div class="pad"><button data-d="3">Up</button><button data-d="1">Down</button><button data-d="2">Left</button><button data-d="0">Right</button></div><div class="row"><button class="alt" data-d="9">Too blurry to tell</button><button class="alt" id="quit">Stop test</button></div>`);
+  $('zone').style.left=at(cm*.94)+'%';$('zone').style.width=at(cm*1.06)-at(cm*.94)+'%';$('quit').onclick=()=>end(null);
+  const turn=()=>{let x;do x=Math.random()*4|0;while(x===dir);dir=x;drawn=0},B=[...T.querySelectorAll('[data-d]')];turn();
+  const draw=()=>{const c=$('E'),r=devicePixelRatio||1,s=sizeMm(D)*S.mm*r,q=Math.ceil(s*1.6)+4;c.width=c.height=q;c.style.width=c.style.height=q/r+'px';const x=c.getContext('2d');x.translate(q/2,q/2);x.rotate(dir*Math.PI/2);x.fillStyle='#000';const u=s/5;x.fillRect(-s/2,-s/2,u,s);for(const i of[0,2,4])x.fillRect(-s/2,-s/2+i*u,s,u);drawn=D;c.dataset.dir=dir};
+  const vis=on=>{show=on;$('E').hidden=!on;$('wait').hidden=on;B.forEach(b=>b.disabled=!on)};vis(false);
+  onFrame=f=>{D=distance(f,k);const N=$('now'),W=$('how');if(!D){N.textContent='-- cm';W.textContent='I cannot see your eye. Keep your face in view.';good=0;T.dataset.z='';vis(false);return}
+    const tol=show?.08:.055,off=D/cm-1;N.textContent=Math.round(D)+' cm';$('dot').style.left=at(D)+'%';
+    if(Math.abs(off)>tol){good=0;T.dataset.z='bad';W.textContent=off>0?`Too far. Come ${Math.max(1,Math.round(D-cm))} cm closer.`:`Too close. Move back ${Math.max(1,Math.round(cm-D))} cm.`;if(show)vis(false);return}
+    T.dataset.z='ok';W.textContent='Far enough. Hold it here.';good++;if(!show&&good>=6)vis(true);if(show&&(!drawn||Math.abs(drawn/D-1)>.025))draw()};
+  B.forEach(b=>b.onclick=()=>{if(!show)return;if(+b.dataset.d===dir)hit++;n++;if(n-hit>1)return end(false);if(hit>=4)return end(true);$('num').textContent=n+1;turn();draw()})})}
+async function test(k){T.scrollIntoView({behavior:'smooth',block:'start'});const top=maxD(),quit=()=>home();const put=(kind,short,text)=>{S.eyes[k]={kind,short,text};home();summary()};
+  let bottom=1.75,r=await ask(k,1.75,'arm\'s length check');if(r===null)return quit();
+  if(r){const near=await ask(k,3.5,'near check');if(near===null)return quit();if(!near)return put('plus','Possible plus','clear at arm\'s length but blurry up close. That can mean a plus lens is needed. A phone cannot measure how strong.');
+    const go=await new Promise(y=>{html(`<h3>One more step back</h3><p>No minus stronger than about −1.75 so far. To look for a weaker one, prop the phone up, stand 1 metre away and ask someone to tap your answers.</p><div class="row"><button id="yes">Do the 1 metre check</button><button class="alt" id="no">Skip it</button></div>`);$('yes').onclick=()=>y(true);$('no').onclick=()=>y(false)});
+    if(!go)return put('ok','No minus past −1.75','clear at arm\'s length and up close. A weaker minus or a hidden plus is still possible.');
+    const far=await ask(k,1,'1 metre check');if(far===null)return quit();if(far)return put('ok','No clear minus','clear at 1 metre and up close. A very weak minus or a hidden plus is still possible.');
+    return put('minus','−1.00 to −1.75','likely a weak minus, around −1.00 to −1.75 D.')}
+  const seek=async run=>{let lo=bottom,hi=top,r=await ask(k,hi,`round ${run} of 2`);if(r===null)return null;if(!r)return Infinity;while(hi-lo>.25){const m=Math.round((lo+hi)/2*4)/4;r=await ask(k,m,`round ${run} of 2`);if(r===null)return null;r?hi=m:lo=m}return hi};
+  const a=await seek(1);if(a===null)return quit();if(a===Infinity)return put('out','Outside this test',`blurry even at ${dist(top)} cm. This may be a minus stronger than about −${top.toFixed(2)}, or blur from another cause. Book an eye test.`);
+  const b=await seek(2);if(b===null)return quit();if(b===Infinity||Math.abs(a-b)>.75)return put('unsure','Rounds disagreed','the two rounds gave different answers, so no number is shown. Rest, then repeat in good light.');
+  const lo=Math.round(((a+b)/2-.5)*4)/4,hi=Math.round(((a+b)/2+.5)*4)/4;put('minus',`−${lo.toFixed(2)} to −${hi.toFixed(2)}`,`likely minus, around −${lo.toFixed(2)} to −${hi.toFixed(2)} D. Rounds: −${a.toFixed(2)} and −${b.toFixed(2)}.`)}
+home();
+
+/* ---------- dial, symptoms, summary ---------- */
+{let o='';for(let i=0;i<12;i++)for(const d of[-3.5,0,3.5])o+=`<path d="M28 ${d}H96" transform="rotate(${i*30})" stroke="#000" stroke-width="1.6"/>`;$('fan').innerHTML=o}
+const press=(box,f)=>box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',f(b)));
+$('dial').onclick=e=>{const a=e.target.dataset.a;if(a){S.astig=S.astig===a?null:a;summary()}};
+const Y=[['Sudden loss of vision',2],['New flashes, many new floaters, or a curtain over your sight',2],['Strong eye pain with redness, sickness or halos',2],['Eye injury or chemical in the eye',2],['New drooping or double vision with weakness, trouble speaking or a severe headache',2],['Eyelid twitching for more than a few weeks',1,'twitching that has lasted weeks'],['Twitching that shuts the eye or spreads to the face',1,'twitching that shuts the eye or spreads'],['One eyelid droops',1,'a drooping eyelid'],['Red eye, swelling or discharge',1,'redness, swelling or discharge'],['A pupil looks white or cloudy, in life or in photos',1,'a white or cloudy pupil. Ask for the earliest appointment, especially for a child'],['Sight slowly getting worse or dark at the edges',1,'slowly worsening sight'],['Short eyelid twitches that come and go',0]];
+$('sym').innerHTML=Y.map((y,i)=>`<button class="alt" data-i="${i}">${y[0]}</button>`).join('');
+$('sym').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;const n=+i;S.sym=S.sym.includes(n)?S.sym.filter(x=>x!==n):[...S.sym,n];summary()};
+function advice(){const a=[];if(S.sym.some(i=>Y[i][1]===2))a.push('Get medical help now for the urgent symptom you ticked.');
+  S.sym.filter(i=>Y[i][1]===1).sort((x,y)=>x-y).forEach(i=>a.push('See an eye doctor about '+Y[i][2]+'.'));if(S.sym.includes(11))a.push('Short twitches are common and usually pass with rest, less caffeine and less stress.');
+  const f=S.scan;if(f){const z=[];if(f.straight>=10&&Math.abs(f.gap)>=1.5)z.push('uneven lids');if(f.straight>=10&&Math.abs(f.align)>=.1)z.push('eyes that may not line up');if(f.fps>=10&&Math.max(f.tw.R,f.tw.L)>=3)z.push('quick movements of one lid');if(f.red!=null&&Math.abs(f.red)>=.16)z.push('one redder eye');if(z.length)a.push('The scan noticed '+z.join(', ')+'. Ask an optician to look.')}
+  
+  if(S.astig==='yes')a.push('Uneven lines: ask for an astigmatism check.');
+  const ks=[S.eyes.R,S.eyes.L].filter(Boolean);if(ks.some(x=>x.kind!=='ok'))a.push('Book a full eye test to confirm the lens result.');
+  if(!a.length)a.push(ks.length||f?'Nothing stood out. Keep regular eye tests, because serious eye disease can have no early signs.':'Do the scan and tests above to fill this in.');return a}
+function summary(){$('rx').innerHTML=['R','L'].map(k=>`<tr><td>${NAME[k]}</td><td><b>${S.eyes[k]?S.eyes[k].short:'Not tested'}</b></td><td>${S.astig==='yes'?'Possible sign':S.astig==='no'?'No sign seen':'Not tested'}</td></tr>`).join('');
+  $('adv').innerHTML='';advice().forEach(t=>{const l=document.createElement('li');l.textContent=t;$('adv').append(l)});press($('dial'),b=>b.dataset.a===S.astig);press($('sym'),b=>S.sym.includes(+b.dataset.i));$('urgent').hidden=!S.sym.some(i=>Y[i][1]===2)}
+$('copy').onclick=async()=>{const t=['Eye check prototype, screening only, not a prescription',...['R','L'].map(k=>`${NAME[k]} eye: ${S.eyes[k]?S.eyes[k].text:'not tested'}`),`Line dial: ${S.astig==='yes'?'some lines darker':S.astig==='no'?'all the same':'not tested'}`,...advice().map(x=>'- '+x)].join('\n');try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy was blocked'}setTimeout(()=>$('copy').textContent='Copy for my optician',2000)};
+summary();
+if(new URLSearchParams(location.search).has('debug'))window.__t={S:()=>S,ref:()=>REF};
+}</script></body></html>
